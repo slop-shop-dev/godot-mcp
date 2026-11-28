@@ -38,6 +38,11 @@ func set_token(token: String) -> void:
 		return
 	_token = token
 
+## Whether a usable token is configured and auth is switched on.
+## Remote (non-loopback) requests are only ever accepted when this is true.
+func has_token() -> bool:
+	return _enabled and not _token.is_empty()
+
 ## 启用/禁用认证
 ## @param enabled: bool - true 启用，false 禁用
 func set_enabled(enabled: bool) -> void:
@@ -61,6 +66,11 @@ func validate_request(headers: Dictionary) -> bool:
 	if not auth_header.begins_with(SCHEME + " "):
 		return false  # 格式错误
 	
+	# Fail closed: an unset (or rejected, too short) token must never match
+	# an empty "Bearer " header.
+	if _token.is_empty():
+		return false
+
 	# 提取 token
 	var token: String = auth_header.substr(SCHEME.length() + 1)
 	
@@ -90,8 +100,10 @@ static func generate_token(length: int = 32) -> String:
 	var chars: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 	var token: String = ""
 	
+	# chars has 64 entries, so masking a cryptographically random byte to
+	# 6 bits picks uniformly.
+	var random_bytes: PackedByteArray = Crypto.new().generate_random_bytes(length)
 	for i in range(length):
-		var idx: int = randi() % chars.length()
-		token += chars[idx]
+		token += chars[random_bytes[i] & 63]
 	
 	return token

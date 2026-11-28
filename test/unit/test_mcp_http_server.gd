@@ -108,3 +108,70 @@ func test_http_server_send_raw_message_logs():
 	var test_message: Dictionary = {"jsonrpc": "2.0", "method": "notifications/tools/list_changed", "params": {}}
 	_http_server.send_raw_message(test_message)
 	assert_true(true, "send_raw_message should not crash when no SSE connections")
+
+# ---- access policy: loopback by default, token for remote, no web pages ----
+
+const _TEST_TOKEN: String = "1234567890abcdef"
+
+func _auth_with_token() -> RefCounted:
+	var auth: RefCounted = load("res://addons/godot_mcp/native_mcp/mcp_auth_manager.gd").new()
+	auth.set_token(_TEST_TOKEN)
+	auth.set_enabled(true)
+	return auth
+
+func test_access_loopback_allowed_by_default():
+	assert_true(_http_server._check_access(true, {"host": "localhost:9080"}).is_empty(), "Local request should be allowed")
+	assert_true(_http_server._check_access(true, {"host": "127.0.0.1:9080"}).is_empty(), "Local request by IP should be allowed")
+	assert_true(_http_server._check_access(true, {}).is_empty(), "Local request without Host should be allowed")
+
+func test_access_remote_denied_by_default():
+	var denial: Dictionary = _http_server._check_access(false, {"authorization": "Bearer " + _TEST_TOKEN})
+	assert_eq(denial.get("status"), 403, "Remote request should be refused when allow_remote is off")
+
+func test_access_remote_denied_without_configured_token():
+	_http_server.set_remote_config(true, "*")
+	var denial: Dictionary = _http_server._check_access(false, {})
+	assert_eq(denial.get("status"), 403, "Remote request should be refused when no token is configured")
+
+func test_access_remote_requires_valid_token():
+	_http_server.set_remote_config(true, "*")
+	_http_server.set_auth_manager(_auth_with_token())
+	assert_eq(_http_server._check_access(false, {}).get("status"), 401, "Remote request without token should be 401")
+	assert_eq(_http_server._check_access(false, {"authorization": "Bearer wrongtoken123456"}).get("status"), 401, "Remote request with wrong token should be 401")
+	assert_true(_http_server._check_access(false, {"authorization": "Bearer " + _TEST_TOKEN}).is_empty(), "Remote request with the token should be allowed")
+
+func test_access_rejects_foreign_host_header_on_loopback():
+	var denial: Dictionary = _http_server._check_access(true, {"host": "evil.example:9080"})
+	assert_eq(denial.get("status"), 403, "DNS-rebinding style Host should be refused")
+
+func test_access_rejects_foreign_web_origin():
+	var denial: Dictionary = _http_server._check_access(true, {"host": "localhost:9080", "origin": "https://evil.example"})
+	assert_eq(denial.get("status"), 403, "Requests from a web page should be refused")
+	assert_eq(_http_server._check_access(true, {"origin": "null"}).get("status"), 403, "Opaque origins should be refused")
+
+func test_access_allows_local_and_configured_origins():
+	assert_true(_http_server._check_access(true, {"origin": "http://localhost:3000"}).is_empty(), "Local page should be allowed")
+	assert_true(_http_server._check_access(true, {"origin": "http://127.0.0.1:6274"}).is_empty(), "Local page by IP should be allowed")
+	assert_eq(_http_server._check_access(true, {"origin": "http://localhost.evil.example"}).get("status"), 403, "Look-alike host should be refused")
+	_http_server.set_remote_config(false, "https://tools.example")
+	assert_true(_http_server._check_access(true, {"origin": "https://tools.example"}).is_empty(), "Configured cors_origin should be allowed")
+
+func test_loopback_host_parsing():
+	assert_true(_http_server._is_loopback_host("LOCALHOST:9080"), "Host names are case-insensitive")
+	assert_true(_http_server._is_loopback_host("[::1]:9080"), "IPv6 loopback with port")
+	assert_false(_http_server._is_loopback_host("192.168.1.10:9080"), "LAN address is not loopback")
+
+func test_start_binds_loopback_by_default():
+	_http_server.set_port(19473)
+	assert_true(_http_server.start(), "Server should start")
+	var local: StreamPeerTCP = StreamPeerTCP.new()
+	assert_eq(local.connect_to_host("127.0.0.1", 19473), OK, "Loopback connect should begin")
+	for address in IP.get_local_addresses():
+		if address.begins_with("127.") or address.contains(":"):
+			continue
+		var remote: StreamPeerTCP = StreamPeerTCP.new()
+		remote.connect_to_host(address, 19473)
+		for i in range(20):
+			remote.poll()
+			OS.delay_msec(10)
+		assert_ne(remote.get_status(), StreamPeerTCP.STATUS_CONNECTED, "Should not accept connections on " + address)

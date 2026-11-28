@@ -84,7 +84,3 @@ func _status_text(status: int) -> String:
 		413: return "Payload Too Large"
 		422: return "Unprocessable Content"
 		_: return "Error"
-
-func _is_loopback(peer: StreamPeerTCP) -> bool:
-	var host: String = peer.get_connected_host()
-	return host == "127.0.0.1" or host == "::1" or host == "0:0:0:0:0:0:0:1"

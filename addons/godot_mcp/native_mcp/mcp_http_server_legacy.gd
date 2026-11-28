@@ -27,6 +27,12 @@ const REQUEST_TIMEOUT: float = 30.0
 ## HTTP 认证头名称
 const AUTH_HEADER: String = "authorization"
 
+## Address the server listens on unless remote access is enabled with a token.
+const LOOPBACK_BIND_ADDRESS: String = "127.0.0.1"
+
+## Host names that mean "this machine" in Host and Origin headers.
+const LOOPBACK_HOST_NAMES: Array[String] = ["localhost", "127.0.0.1", "[::1]"]
+
 ## Bearer 认证方案
 const AUTH_SCHEME: String = "Bearer"
 
@@ -104,7 +110,15 @@ func start() -> bool:
 	
 	_tcp_server = TCPServer.new()
 	
-	var error: Error = _tcp_server.listen(_port)
+	# Listen on this machine only unless remote access was asked for AND a
+	# token is configured. Remote access without a token is refused outright.
+	var bind_address: String = LOOPBACK_BIND_ADDRESS
+	if _allow_remote:
+		if _has_auth_token():
+			bind_address = "*"
+		elif _log_callback.is_valid():
+			_log_callback.call("WARN", "allow_remote is on but no auth token (16+ characters) is set. Listening on " + LOOPBACK_BIND_ADDRESS + " only.")
+	var error: Error = _tcp_server.listen(_port, bind_address)
 	if error != OK:
 		var error_msg: String = "Failed to listen on port " + str(_port) + ": " + str(error)
 		server_error.emit(error_msg)
@@ -118,7 +132,7 @@ func start() -> bool:
 	
 	server_started.emit()
 	if _log_callback.is_valid():
-		_log_callback.call("INFO", "Server started on port " + str(_port))
+		_log_callback.call("INFO", "Server started on " + bind_address + ":" + str(_port))
 	
 	return true
 
@@ -388,6 +402,12 @@ func _handle_http_request(peer: StreamPeerTCP) -> void:
 	# 解析 HTTP 请求
 	var parsed: Dictionary = _parse_http_request(request)
 	
+	# Access policy: who may talk to this server at all (see _check_access).
+	var denial: Dictionary = _check_access(_is_loopback(peer), parsed["headers"])
+	if not denial.is_empty():
+		_send_http_error(peer, int(denial["status"]), str(denial["message"]))
+		return
+
 	# 检查认证（如果启用了认证）
 	if _auth_manager and not _auth_manager.validate_request(parsed["headers"]):
 		_send_http_error(peer, 401, "Unauthorized. Please provide a valid Bearer token in the Authorization header.")
@@ -403,6 +423,59 @@ func _handle_http_request(peer: StreamPeerTCP) -> void:
 			_handle_options_request(peer, parsed)
 		_:
 			_send_http_error(peer, 405, "Method not allowed. Only POST, GET, and OPTIONS are supported.")
+
+## Decide whether a request may be served, before any routing.
+## Returns {} when allowed, or {"status": int, "message": String} when not.
+##  - Another machine (non-loopback peer): only with allow_remote on and a
+##    valid Bearer token. There is no unauthenticated remote access.
+##  - This machine: the Host header must name this machine (blocks DNS
+##    rebinding), and a browser Origin header must be a local page or the
+##    configured cors_origin (blocks web pages driving the editor).
+## @param is_loopback_peer: bool - whether the TCP peer is this machine
+## @param headers: Dictionary - request headers, names in lower case
+func _check_access(is_loopback_peer: bool, headers: Dictionary) -> Dictionary:
+	if not is_loopback_peer:
+		if not _allow_remote:
+			return {"status": 403, "message": "Remote access is disabled. This server accepts requests from this machine only."}
+		if not _has_auth_token():
+			return {"status": 403, "message": "Remote access requires an auth token to be configured on the server."}
+		if not _auth_manager.validate_request(headers):
+			return {"status": 401, "message": "Unauthorized. Remote requests must provide a valid Bearer token in the Authorization header."}
+	elif headers.has("host") and not _is_loopback_host(str(headers["host"])):
+		return {"status": 403, "message": "Forbidden. Unexpected Host header."}
+
+	if headers.has("origin") and not _is_allowed_origin(str(headers["origin"])):
+		return {"status": 403, "message": "Forbidden. Requests from this web origin are not allowed."}
+	return {}
+
+func _has_auth_token() -> bool:
+	return _auth_manager != null and _auth_manager.has_token()
+
+## @param peer: StreamPeerTCP - client connection
+## @returns: bool - true when the client is on this machine
+func _is_loopback(peer: StreamPeerTCP) -> bool:
+	var host: String = peer.get_connected_host()
+	return host.begins_with("127.") or host == "::1" or host == "0:0:0:0:0:0:0:1" \
+			or host.begins_with("::ffff:127.") or host.begins_with("0:0:0:0:0:ffff:127.")
+
+## @param host_header: String - value of a Host header, with optional port
+func _is_loopback_host(host_header: String) -> bool:
+	var host: String = host_header.strip_edges().to_lower()
+	if host.begins_with("["):
+		host = host.substr(0, host.find("]") + 1)
+	elif host.contains(":"):
+		host = host.substr(0, host.find(":"))
+	return host in LOOPBACK_HOST_NAMES
+
+## @param origin: String - value of an Origin header
+func _is_allowed_origin(origin: String) -> bool:
+	var value: String = origin.strip_edges().to_lower()
+	if _cors_origin != "*" and not _cors_origin.is_empty() and value == _cors_origin.strip_edges().to_lower():
+		return true
+	for scheme in ["http://", "https://"]:
+		if value.begins_with(scheme):
+			return _is_loopback_host(value.substr(scheme.length()))
+	return false
 
 ## 解析 HTTP 请求
 ## @param raw: String - 原始 HTTP 请求字符串

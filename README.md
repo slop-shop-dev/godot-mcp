@@ -74,6 +74,11 @@ The plugin provides two transport modes:
 - Configuration: Set `transport_mode = "http"` and configure `http_port` (default: 9080)
 - Optional: Enable `auth_enabled` and set `auth_token` for security
 
+**Network access (this fork):**
+- The server listens on `127.0.0.1` only by default, so other machines cannot reach it.
+- To accept requests from other machines, enable `allow_remote` **and** set an `auth_token` of at least 16 characters. Remote requests must then send `Authorization: Bearer <token>`. With `allow_remote` on but no token, the server stays on `127.0.0.1` and logs a warning.
+- Requests that carry a browser `Origin` header are refused unless the origin is a local page (`localhost`, `127.0.0.1`, `[::1]`) or equals `cors_origin`, and local requests must use a local `Host` header. This stops web pages from driving the editor.
+
 #### Headless / Command-line Launch
 Launch the editor in headless MCP-server mode:
 ```bash

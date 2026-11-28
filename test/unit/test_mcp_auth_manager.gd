@@ -70,3 +70,30 @@ func test_generate_token_custom_length():
 
 func test_header_name_lowercase():
 	assert_eq(McpAuthManager.HEADER_NAME, "authorization", "Header name should be lowercase")
+
+func test_unset_token_never_validates():
+	var auth: McpAuthManager = McpAuthManager.new()
+	auth.set_enabled(true)
+	assert_false(auth.validate_request({"authorization": "Bearer "}), "An unset token should never match")
+	assert_false(auth.has_token(), "No token is configured")
+
+func test_too_short_token_never_validates():
+	var auth: McpAuthManager = McpAuthManager.new()
+	auth.set_enabled(true)
+	auth.set_token("abc")
+	assert_push_error("Auth token must be at least 16 characters long")
+	assert_false(auth.validate_request({"authorization": "Bearer abc"}), "A rejected short token should not validate")
+	assert_false(auth.has_token(), "A rejected short token is not a configured token")
+
+func test_has_token():
+	assert_true(_auth.has_token(), "Enabled auth with a valid token has a token")
+	_auth.set_enabled(false)
+	assert_false(_auth.has_token(), "Disabled auth does not count as having a token")
+
+func test_generate_token_uses_allowed_characters_and_varies():
+	var first: String = McpAuthManager.generate_token(32)
+	var second: String = McpAuthManager.generate_token(32)
+	assert_ne(first, second, "Two generated tokens should differ")
+	var chars: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	for c in first:
+		assert_true(chars.contains(c), "Generated token should only use the allowed characters")
