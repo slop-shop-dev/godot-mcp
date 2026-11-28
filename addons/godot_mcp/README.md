@@ -58,6 +58,18 @@ The plugin provides two transport modes:
 - Configuration: Set `transport_mode = "http"` and configure `http_port` (default: 9080)
 - Optional: Enable `auth_enabled` and set `auth_token` for security
 
+### Limiting the tools a project exposes (this fork)
+
+Set the project setting `godot_mcp/enabled_tools` to the names of the only tools the project should expose, for example in `project.godot`:
+
+```ini
+[godot_mcp]
+
+enabled_tools=PackedStringArray("get_editor_logs", "get_scene_tree", "get_runtime_screenshot")
+```
+
+When the list is set and not empty, no other tool is registered: unlisted tools are absent from `tools/list`, cannot be called through MCP or the `/cli/v1` API, and do not show in the panel. Every listed tool is enabled, core or supplementary, and per-user tool states are ignored. Without the setting, the plugin behaves as before (30 core tools enabled, the rest switched in the panel).
+
 ### Connecting with Claude Desktop
 
 First, install the `mcp-remote` package:
