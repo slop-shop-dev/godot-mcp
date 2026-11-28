@@ -1,7 +1,5 @@
 # Godot MCP Native (Model Context Protocol)
 
-[中文版本](https://github.com/yurineko73/Godot-MCP-Native/blob/main/README.zh.md)
-
 ![Godot Version](https://img.shields.io/badge/Godot-4.x-blue?logo=godot-engine)
 ![License](https://img.shields.io/badge/License-MIT-green)
 ![Version](https://img.shields.io/badge/Version-1.0.8-brightgreen)
@@ -38,11 +36,11 @@ gdmcp --json nodes properties set /root/Player --property speed --value 300
 
 **Installation**: Open the Godot editor → MCP dock → **CLI Tools** tab, or download
 from [GitHub Releases](https://github.com/yurineko73/Godot-MCP-Native/releases).
-See the [CLI README](https://github.com/yurineko73/Godot-MCP-Native/blob/main/cli/gdmcp/README.md) and [CLI Reference](https://github.com/yurineko73/Godot-MCP-Native/blob/main/docs/current/gdmcp-cli-reference.md)
+See the [CLI README](cli/gdmcp/README.md) and [CLI Reference](docs/current/gdmcp-cli-reference.md)
 for full documentation.
 
-**Skill**: Install the companion Codex skill from [skills/gdmcp/](https://github.com/yurineko73/Godot-MCP-Native/blob/main/skills/gdmcp) to teach your
-agent the CLI workflow. Copy [skills/gdmcp/](https://github.com/yurineko73/Godot-MCP-Native/blob/main/skills/gdmcp) to `~/.codex/skills/gdmcp/`.
+**Skill**: Install the companion Codex skill from [skills/gdmcp/](skills/gdmcp) to teach your
+agent the CLI workflow. Copy [skills/gdmcp/](skills/gdmcp) to `~/.codex/skills/gdmcp/`.
 
 ## 📦 Installation
 
@@ -73,6 +71,11 @@ The plugin provides two transport modes:
 - Best for: Network-based AI integration
 - Configuration: Set `transport_mode = "http"` and configure `http_port` (default: 9080)
 - Optional: Enable `auth_enabled` and set `auth_token` for security
+
+**Network access (this fork):**
+- The server listens on `127.0.0.1` only by default, so other machines cannot reach it.
+- To accept requests from other machines, enable `allow_remote` **and** set an `auth_token` of at least 16 characters. Remote requests must then send `Authorization: Bearer <token>`. With `allow_remote` on but no token, the server stays on `127.0.0.1` and logs a warning.
+- Requests that carry a browser `Origin` header are refused unless the origin is a local page (`localhost`, `127.0.0.1`, `[::1]`) or equals `cors_origin`, and local requests must use a local `Host` header. This stops web pages from driving the editor.
 
 #### Headless / Command-line Launch
 Launch the editor in headless MCP-server mode:
@@ -404,12 +407,12 @@ Implement a day/night cycle system with dynamic lighting
 ## 📖 Documentation
 
 For detailed documentation, see the `docs/current/` folder:
-- [Quick Start Guide](https://github.com/yurineko73/Godot-MCP-Native/blob/main/docs/current/quickstart.md)
-- [Architecture Design](https://github.com/yurineko73/Godot-MCP-Native/blob/main/docs/current/architecture.md)
-- [Tools Reference](https://github.com/yurineko73/Godot-MCP-Native/blob/main/docs/current/tools-reference.md)
-- [CLI Reference](https://github.com/yurineko73/Godot-MCP-Native/blob/main/docs/current/gdmcp-cli-reference.md)
-- [Release Workflow](https://github.com/yurineko73/Godot-MCP-Native/blob/main/docs/development/release-workflow.md)
-- [Testing Guide](https://github.com/yurineko73/Godot-MCP-Native/blob/main/docs/current/testing-guide.md)
+- [Quick Start Guide](docs/current/quickstart.md)
+- [Architecture Design](docs/current/architecture.md)
+- [Tools Reference](docs/current/tools-reference.md)
+- [CLI Reference](docs/current/gdmcp-cli-reference.md)
+- [Release Workflow](docs/development/release-workflow.md)
+- [Testing Guide](docs/current/testing-guide.md)
 
 ## 🤝 Contributing
 
@@ -417,11 +420,12 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the [LICENSE](https://github.com/yurineko73/Godot-MCP-Native/blob/main/LICENSE) file for details.
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
-## 👤 Author
+## 👤 Authors
 
-**yurineko73**
+- **Rui Rei** ([slop-shop-dev](https://github.com/slop-shop-dev)): this fork
+- **yurineko73**: original author of [Godot MCP Native](https://github.com/yurineko73/Godot-MCP-Native), the upstream project this fork is based on
 
 ## 🙏 Acknowledgments
 

@@ -67,6 +67,8 @@ var _state_manager = null  # MCPToolStateManager (lazy-loaded for GUT CLI compat
 # 配置
 var _log_level: int = MCPTypes.LogLevel.INFO
 var _security_level: int = MCPTypes.SecurityLevel.STRICT
+var _allow_remote: bool = false
+var _cors_origin: String = "*"
 var _rate_limit: int = 100  # 每60秒最多100个请求
 
 # 速率限制跟踪
@@ -113,6 +115,10 @@ func set_sse_enabled(enabled: bool) -> void:
 	_log_info("SSE enabled: " + str(enabled))
 
 func set_remote_config(allow_remote: bool, cors_origin: String) -> void:
+	# The transport is only created on start(), so keep the values and apply
+	# them in _init_transport(); otherwise they would be silently dropped.
+	_allow_remote = allow_remote
+	_cors_origin = cors_origin
 	if _transport and _transport.has_method("set_remote_config"):
 		_transport.set_remote_config(allow_remote, cors_origin)
 	_log_info("Remote config - allow: " + str(allow_remote) + ", CORS: " + cors_origin)
@@ -130,6 +136,7 @@ func _init_transport() -> bool:
 		TransportType.TRANSPORT_HTTP:
 			_transport = McpHttpServer.new()
 			_transport.set_port(_http_port)
+			_transport.set_remote_config(_allow_remote, _cors_origin)
 			if _auth_manager:
 				_transport.set_auth_manager(_auth_manager)
 			if _transport.has_method("set_log_callback"):
