@@ -67,6 +67,13 @@ var _state_manager = null  # MCPToolStateManager (lazy-loaded for GUT CLI compat
 # 配置
 var _log_level: int = MCPTypes.LogLevel.INFO
 var _security_level: int = MCPTypes.SecurityLevel.STRICT
+## Project setting holding the names of the only tools this project exposes.
+## When it is set and not empty, no other tool is registered at all, so it is
+## reachable neither through MCP nor through the CLI API, and every listed
+## tool is enabled. Per-user tool states are ignored in that case.
+const PROJECT_TOOLS_SETTING: String = "godot_mcp/enabled_tools"
+var _project_tool_allowlist: Dictionary = {}
+var _project_tool_allowlist_loaded: bool = false
 var _allow_remote: bool = false
 var _cors_origin: String = "*"
 var _rate_limit: int = 100  # 每60秒最多100个请求
@@ -592,6 +599,10 @@ func register_tool(name: String, description: String,
 				  annotations: Dictionary = {},
 				  category: String = "core",
 				  group: String = "") -> void:
+	if not is_tool_allowed_by_project(name):
+		_log_debug("Tool not in project setting " + PROJECT_TOOLS_SETTING + ", not registered: " + name)
+		return
+
 	var tool: MCPTypes.MCPTool = MCPTypes.MCPTool.new()
 	tool.name = name
 	tool.description = description
@@ -601,7 +612,7 @@ func register_tool(name: String, description: String,
 	tool.callable = callable
 	tool.category = category
 	tool.group = group
-	tool.enabled = (category == "core")
+	tool.enabled = (category == "core") or has_project_tool_allowlist()
 	
 	if not tool.is_valid():
 		var reason: String = "unknown"
@@ -703,7 +714,39 @@ func get_state_manager():
 		_state_manager = load("res://addons/godot_mcp/native_mcp/tool_state_manager.gd").new()
 	return _state_manager
 
+## Replace the project tool allowlist (normally read from ProjectSettings).
+## Must be called before tools are registered. An empty list means no limit.
+func set_project_tool_allowlist(tool_names: Array) -> void:
+	_project_tool_allowlist.clear()
+	for tool_name in tool_names:
+		var trimmed: String = str(tool_name).strip_edges()
+		if not trimmed.is_empty():
+			_project_tool_allowlist[trimmed] = true
+	_project_tool_allowlist_loaded = true
+
+func _ensure_project_tool_allowlist() -> void:
+	if _project_tool_allowlist_loaded:
+		return
+	var configured: Variant = ProjectSettings.get_setting(PROJECT_TOOLS_SETTING, PackedStringArray())
+	if configured is PackedStringArray or configured is Array:
+		set_project_tool_allowlist(Array(configured))
+	else:
+		set_project_tool_allowlist([])
+
+func has_project_tool_allowlist() -> bool:
+	_ensure_project_tool_allowlist()
+	return not _project_tool_allowlist.is_empty()
+
+func is_tool_allowed_by_project(tool_name: String) -> bool:
+	return not has_project_tool_allowlist() or _project_tool_allowlist.has(tool_name)
+
 func load_tool_states() -> int:
+	if has_project_tool_allowlist():
+		for tool_name in _project_tool_allowlist:
+			if not _tools.has(tool_name):
+				_log_warn("Project setting " + PROJECT_TOOLS_SETTING + " names an unknown tool: " + tool_name)
+		_log_info("Project tool allowlist active: " + str(_tools.size()) + " tools registered and enabled")
+		return 0
 	if _state_manager == null:
 		_state_manager = load("res://addons/godot_mcp/native_mcp/tool_state_manager.gd").new()
 	var saved_states: Dictionary = _state_manager.load_state()

@@ -224,3 +224,34 @@ func test_handle_request_awaits_tool_call():
 	var msg: Dictionary = {"id": 12, "method": "tools/call", "params": {"name": "test_req_tool", "arguments": {}}}
 	var response: Dictionary = await _core._handle_request(msg)
 	assert_false(response.get("result", {}).get("isError", true), "handle_request should await tool_call successfully")
+
+# ---- project tool allowlist (godot_mcp/enabled_tools) ----
+
+func test_no_project_allowlist_registers_everything():
+	_core.set_project_tool_allowlist([])
+	_core.register_tool("core_tool", "Core", {"type": "object"}, func(args): return {})
+	_core.register_tool("extra_tool", "Extra", {"type": "object"}, func(args): return {}, {}, {}, "supplementary", "G")
+	assert_true(_core.has_tool("core_tool"), "Core tool should be registered")
+	assert_true(_core.has_tool("extra_tool"), "Supplementary tool should be registered")
+	assert_false(_core.has_project_tool_allowlist(), "Empty list means no allowlist")
+
+func test_project_allowlist_skips_unlisted_tools():
+	_core.set_project_tool_allowlist(["extra_tool"])
+	_core.register_tool("core_tool", "Core", {"type": "object"}, func(args): return {})
+	_core.register_tool("extra_tool", "Extra", {"type": "object"}, func(args): return {}, {}, {}, "supplementary", "G")
+	assert_false(_core.has_tool("core_tool"), "Unlisted tool should not be registered, even a core one")
+	assert_true(_core.has_tool("extra_tool"), "Listed tool should be registered")
+	assert_null(_core.get_tool_registry().get_tool("core_tool"), "Unlisted tool should not reach the CLI registry either")
+
+func test_project_allowlist_enables_listed_supplementary_tools():
+	_core.set_project_tool_allowlist([" extra_tool "])
+	_core.register_tool("extra_tool", "Extra", {"type": "object"}, func(args): return {}, {}, {}, "supplementary", "G")
+	var tools: Array = _core.get_registered_tools()
+	assert_eq(tools.size(), 1, "Only the listed tool is registered")
+	assert_true(tools[0].get("enabled"), "Listed supplementary tool should be enabled")
+
+func test_project_allowlist_ignores_saved_tool_states():
+	_core.set_project_tool_allowlist(["extra_tool"])
+	_core.register_tool("extra_tool", "Extra", {"type": "object"}, func(args): return {}, {}, {}, "supplementary", "G")
+	assert_eq(_core.load_tool_states(), 0, "Saved per-user states are not applied when the project sets the list")
+	assert_true(_core.get_registered_tools()[0].get("enabled"), "Listed tool stays enabled")
